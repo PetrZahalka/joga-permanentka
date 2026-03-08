@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#173B6C">
+  <title>Jóga Permanentky</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy:   #173B6C;
+      --teal:   #1497A3;
+      --slate:  #5B6472;
+      --bg:     #F4F6FA;
+      --card:   #FFFFFF;
+      --text:   #111827;
+      --muted:  #6B7280;
+      --green:  #10B981;
+      --amber:  #F59E0B;
+      --red:    #EF4444;
+      --border: #E5E7EB;
+      --sit:    env(safe-area-inset-top,    0px);
+      --sib:    env(safe-area-inset-bottom, 0px);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0; padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* ── App shell ── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* ── Header ── */
+    .app-header {
+      background: var(--navy);
+      color: #fff;
+      flex-shrink: 0;
+      padding-top: var(--sit);
+      z-index: 50;
+    }
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      min-height: 56px;
+    }
+    .header-title   { font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
+    .header-sub     { font-size: 12px; opacity: .65; margin-top: 1px; }
+    .header-btn {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      background: rgba(255,255,255,.15);
+      border: none; color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s;
+      flex-shrink: 0;
+    }
+    .header-btn:active { background: rgba(255,255,255,.28); }
+
+    /* Date bar */
+    .date-bar {
+      background: var(--navy);
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 16px 14px;
+    }
+    .date-bar input[type="date"] {
+      flex: 1;
+      background: rgba(255,255,255,.12);
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 10px;
+      color: #fff;
+      font-family: inherit; font-size: 15px; font-weight: 600;
+      padding: 10px 14px;
+      outline: none;
+      -webkit-appearance: none; appearance: none;
+      min-height: 44px;
+    }
+    .date-bar input::-webkit-calendar-picker-indicator { filter: invert(1); opacity: .7; }
+    .count-chip {
+      background: var(--teal);
+      color: #fff; font-size: 13px; font-weight: 700;
+      padding: 7px 13px; border-radius: 20px;
+      white-space: nowrap; flex-shrink: 0;
+    }
+
+    /* ── Scrollable area ── */
+    .main-content {
+      flex: 1; overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* ── Views ── */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* ── Bottom nav ── */
+    .bottom-nav {
+      flex-shrink: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      padding-bottom: var(--sib);
+    }
+    .nav-btn {
+      flex: 1; border: none; background: none; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 9px 4px 10px; gap: 3px;
+      font-family: inherit; font-size: 10px; font-weight: 600;
+      color: #9CA3AF;
+      transition: color .15s;
+    }
+    .nav-btn.active { color: var(--teal); }
+    .nav-btn svg { width: 24px; height: 24px; }
+
+    /* ── Cards & rows ── */
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      margin: 0 16px 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07), 0 0 0 1px rgba(0,0,0,.03);
+    }
+    .row {
+      display: flex; align-items: center;
+      min-height: 66px; padding: 12px 16px;
+      border-bottom: 1px solid #F3F4F6;
+      cursor: pointer; user-select: none;
+      transition: background .1s;
+    }
+    .row:last-child { border-bottom: none; }
+    .row:active { background: #F8FAFB; }
+
+    /* Session row states */
+    .row.checked  { background: #EFF9F9; }
+    .row.disabled { opacity: .38; pointer-events: none; }
+    .row.recorded { background: #F0FDF4; }
+
+    /* Checkbox */
+    .chk {
+      width: 28px; height: 28px; flex-shrink: 0;
+      border-radius: 9px; border: 2px solid #D1D5DB;
+      display: flex; align-items: center; justify-content: center;
+      margin-right: 13px;
+      transition: all .15s;
+    }
+    .row.checked  .chk,
+    .row.recorded .chk { background: var(--teal); border-color: var(--teal); }
+    .chk-icon { display: none; }
+    .row.checked  .chk-icon,
+    .row.recorded .chk-icon { display: block; }
+
+    /* Holder info */
+    .hi { flex: 1; min-width: 0; }
+    .hi-name {
+      font-size: 15px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hi-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Entry badge */
+    .badge {
+      flex-shrink: 0; margin-left: 12px;
+      font-size: 15px; font-weight: 800;
+      padding: 5px 11px; border-radius: 20px;
+    }
+    .badge.ok  { background: #ECFDF5; color: #059669; }
+    .badge.low { background: #FFFBEB; color: #D97706; }
+    .badge.out { background: #FEF2F2; color: #DC2626; }
+
+    .recorded-chip {
+      font-size: 10px; font-weight: 700;
+      background: #D1FAE5; color: #065F46;
+      padding: 2px 7px; border-radius: 8px;
+      margin-left: 6px; vertical-align: middle;
+    }
+
+    /* ── Save footer (sticky) ── */
+    .save-footer {
+      position: sticky; bottom: 0;
+      background: var(--bg);
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      border: none; cursor: pointer;
+      font-family: inherit; font-weight: 700; border-radius: 13px;
+      transition: opacity .15s, transform .1s;
+      min-height: 52px;
+    }
+    .btn:active { opacity: .83; transform: scale(.97); }
+    .btn:disabled { opacity: .35; pointer-events: none; }
+    .btn-primary { background: var(--teal);  color: #fff; font-size: 16px; width: 100%; }
+    .btn-navy    { background: var(--navy);  color: #fff; font-size: 16px; width: 100%; }
+    .btn-ghost   { background: #F3F4F6; color: var(--text); font-size: 15px; padding: 12px 16px; }
+    .btn-danger  { background: #FEF2F2; color: var(--red);  font-size: 15px; width: 100%; }
+
+    /* ── Section header ── */
+    .sh {
+      padding: 18px 16px 8px;
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .8px;
+    }
+
+    /* ── Holder cards (permanentky tab) ── */
+    .h-card {
+      background: var(--card);
+      border-radius: 14px;
+      margin: 0 16px 10px;
+      padding: 14px 16px;
+      display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.07), 0 0 0 1px rgba(0,0,0,.03);
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .h-card:active { opacity: .8; }
+    .avatar {
+      width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--navy), var(--teal));
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 16px; font-weight: 800;
+    }
+    .h-details { flex: 1; min-width: 0; }
+    .h-name  { font-size: 15px; font-weight: 700; }
+    .h-meta  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .progress-bar {
+      height: 4px; background: #E5E7EB; border-radius: 2px;
+      margin-top: 7px; overflow: hidden;
+    }
+    .progress-fill { height: 100%; border-radius: 2px; transition: width .4s; }
+    .h-stat { text-align: right; flex-shrink: 0; }
+    .h-num   { font-size: 22px; font-weight: 800; line-height: 1; }
+    .h-lbl   { font-size: 10px; color: var(--muted); margin-top: 1px; }
+    .h-slbl  { font-size: 10px; font-weight: 700; margin-top: 3px; }
+
+    /* ── Stat grid ── */
+    .stat-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 10px; margin: 0 16px 12px;
+    }
+    .stat-card {
+      background: var(--card); border-radius: 14px; padding: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.07), 0 0 0 1px rgba(0,0,0,.03);
+    }
+    .stat-val { font-size: 30px; font-weight: 800; color: var(--navy); }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; font-weight: 500; }
+
+    /* ── Modal (bottom sheet) ── */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.45);
+      z-index: 200;
+      display: flex; align-items: flex-end;
+      transition: opacity .2s;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal-sheet {
+      background: #fff; border-radius: 22px 22px 0 0;
+      width: 100%; max-height: 88vh;
+      overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding-bottom: max(var(--sib), 16px);
+    }
+    .modal-handle {
+      width: 38px; height: 4px; background: #E5E7EB; border-radius: 2px;
+      margin: 12px auto 0;
+    }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-title { font-size: 17px; font-weight: 700; }
+    .modal-close {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: #F3F4F6; border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--text);
+    }
+    .modal-body { padding: 20px; }
+
+    /* Form */
+    .fg { margin-bottom: 16px; }
+    .fl {
+      display: block; font-size: 12px; font-weight: 700;
+      color: var(--muted); margin-bottom: 6px;
+      text-transform: uppercase; letter-spacing: .5px;
+    }
+    .fi {
+      width: 100%; padding: 13px 14px;
+      border: 1.5px solid var(--border); border-radius: 11px;
+      font-family: inherit; font-size: 16px; font-weight: 500;
+      color: var(--text); background: #fff; outline: none;
+      transition: border-color .15s;
+      min-height: 48px;
+    }
+    .fi:focus { border-color: var(--teal); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: calc(var(--sit) + 68px);
+      left: 50%; transform: translateX(-50%) translateY(-10px);
+      background: #1F2937; color: #fff;
+      padding: 11px 20px; border-radius: 30px;
+      font-size: 14px; font-weight: 600; white-space: nowrap;
+      z-index: 300; opacity: 0;
+      transition: opacity .25s, transform .25s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Empty state */
+    .empty {
+      text-align: center; padding: 52px 24px;
+      color: var(--muted);
+    }
+    .empty svg { width: 52px; height: 52px; opacity: .28; margin-bottom: 14px; }
+    .empty-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; color: var(--text); }
+    .empty-desc  { font-size: 14px; line-height: 1.55; }
+
+    /* Detail session list */
+    .srow {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 0; border-bottom: 1px solid #F3F4F6;
+      font-size: 14px; font-weight: 500;
+    }
+    .srow:last-child { border-bottom: none; }
+    .undo-mini {
+      font-size: 12px; color: var(--red);
+      background: #FEF2F2; border: none;
+      padding: 5px 11px; border-radius: 8px;
+      cursor: pointer; font-weight: 700; font-family: inherit;
+    }
+
+    .spacer { height: 16px; }
+    .spacer-lg { height: 28px; }
+
+    /* Chevron */
+    .chevron { color: #D1D5DB; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Header ── -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div>
+        <div class="header-title" id="hdr-title">Lekce</div>
+        <div class="header-sub"  id="hdr-sub"></div>
+      </div>
+      <button class="header-btn" id="hdr-btn" onclick="onHdrBtn()">
+        <!-- icon set by switchView() -->
+      </button>
+    </div>
+    <div class="date-bar" id="date-bar">
+      <input type="date" id="sess-date" onchange="onDateChange()">
+      <div class="count-chip" id="count-chip">0 vybraných</div>
+    </div>
+  </header>
+
+  <!-- ── Content ── -->
+  <main class="main-content">
+
+    <!-- SESSION -->
+    <div class="view active" id="view-session">
+      <div id="sess-list"></div>
+      <div class="save-footer">
+        <button class="btn btn-primary" id="save-btn" onclick="saveSession()" disabled>
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+          </svg>
+          Uložit lekci
+        </button>
+      </div>
+    </div>
+
+    <!-- PERMANENTKY -->
+    <div class="view" id="view-holders">
+      <div class="spacer"></div>
+      <div id="h-list"></div>
+      <div class="spacer-lg"></div>
+    </div>
+
+    <!-- PŘEHLED -->
+    <div class="view" id="view-info">
+      <div id="info-body"></div>
+    </div>
+
+  </main>
+
+  <!-- ── Bottom nav ── -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" id="nav-session" onclick="switchView('session')">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2
+             M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2
+             m-6 9l2 2 4-4"/>
+      </svg>
+      Lekce
+    </button>
+    <button class="nav-btn" id="nav-holders" onclick="switchView('holders')">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857
+             M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857
+             m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+      Permanentky
+    </button>
+    <button class="nav-btn" id="nav-info" onclick="switchView('info')">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2
+             zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2
+             m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+      </svg>
+      Přehled
+    </button>
+  </nav>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Modal -->
+<div class="modal-overlay hidden" id="modal-overlay" onclick="onOverlayClick(event)">
+  <div class="modal-sheet" id="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title"></div>
+      <button class="modal-close" onclick="closeModal()">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+// ─── Icons ────────────────────────────────────────────────────────────────────
+const ICON = {
+  plus:   `<svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>`,
+  undo:   `<svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>`,
+  export: `<svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>`,
+  check:  `<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`,
+  trash:  `<svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`,
+  chev:   `<svg class="chevron" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>`,
+  import: `<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l4-4m0 0l4 4m-4-4v12"/></svg>`,
+  file:   `<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`,
+};
+
+// ─── Storage (server → JSONBin → localStorage) ───────────────────────────────
+const Storage = {
+  mode: 'local',  // 'server' | 'jsonbin' | 'local'
+
+  get isServer()  { return this.mode === 'server'; },
+  get isJsonBin() { return this.mode === 'jsonbin'; },
+  get jbKey()     { return localStorage.getItem('yoga_jb_key') || ''; },
+  get jbId()      { return localStorage.getItem('yoga_jb_id')  || ''; },
+
+  async init() {
+    if (location.protocol !== 'file:') {
+      // Zkus lokální server (server.py)
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 1500);
+        const r = await fetch('/data', { signal: ctrl.signal, method: 'HEAD' });
+        clearTimeout(t);
+        if (r.ok) { this.mode = 'server'; return; }
+      } catch(_) {}
+    }
+    // JSONBin (funguje odkudkoli — GitHub Pages, file://, server)
+    if (this.jbKey && this.jbId) {
+      this.mode = 'jsonbin';
+    }
+  },
+
+  async load() {
+    if (this.mode === 'server') {
+      try {
+        const r = await fetch('/data');
+        if (r.ok) {
+          const t = await r.text();
+          if (t && t !== '{}') return JSON.parse(t);
+        }
+      } catch(e) { console.warn('Server load failed', e); }
+      return { holders: [], sessions: {} };
+    }
+    if (this.mode === 'jsonbin') {
+      try {
+        const r = await fetch(`https://api.jsonbin.io/v3/b/${this.jbId}/latest`, {
+          headers: { 'X-Master-Key': this.jbKey }
+        });
+        if (r.ok) { const j = await r.json(); return j.record || { holders: [], sessions: {} }; }
+      } catch(e) { console.warn('JSONBin load failed', e); }
+      return { holders: [], sessions: {} };
+    }
+    try {
+      const raw = localStorage.getItem('yoga_v3');
+      if (raw) return JSON.parse(raw);
+    } catch(_) {}
+    return { holders: [], sessions: {} };
+  },
+
+  async save(data) {
+    if (this.mode === 'server') {
+      await fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      return;
+    }
+    if (this.mode === 'jsonbin') {
+      try {
+        await fetch(`https://api.jsonbin.io/v3/b/${this.jbId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Master-Key': this.jbKey },
+          body: JSON.stringify(data),
+        });
+      } catch(e) {
+        console.warn('JSONBin save failed, using localStorage backup', e);
+        localStorage.setItem('yoga_v3', JSON.stringify(data));
+      }
+      return;
+    }
+    localStorage.setItem('yoga_v3', JSON.stringify(data));
+  },
+
+  configureJsonBin(key, id) {
+    localStorage.setItem('yoga_jb_key', key.trim());
+    localStorage.setItem('yoga_jb_id',  id.trim());
+    this.mode = 'jsonbin';
+  },
+
+  clearJsonBin() {
+    localStorage.removeItem('yoga_jb_key');
+    localStorage.removeItem('yoga_jb_id');
+    this.mode = 'local';
+  },
+};
+
+// ─── State ────────────────────────────────────────────────────────────────────
+const state = {
+  view: 'session',
+  date: todayStr(),
+  selected: new Set(),
+  data: { holders: [], sessions: {} },  // populated async in init()
+};
+
+// ─── Persistence (fire-and-forget wrappers) ───────────────────────────────────
+function saveData() {
+  Storage.save(state.data).catch(e => {
+    console.error('Save failed:', e);
+    toast('❌ Chyba při ukládání');
+  });
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+function fmtDate(s) {
+  if (!s) return '';
+  return new Date(s + 'T00:00:00').toLocaleDateString('cs-CZ', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function daysLeft(s) {
+  const d = new Date(s + 'T00:00:00');
+  const t = new Date(); t.setHours(0,0,0,0);
+  return Math.floor((d - t) / 86400000);
+}
+function initials(name) {
+  return name.split(' ').map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+}
+function nextId() {
+  const nums = state.data.holders.map(h => parseInt(h.id.replace('P','')) || 0);
+  return 'P' + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0');
+}
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  if (n >= 2 && n <= 4) return few;
+  return many;
+}
+function entryWord(n) { return plural(n, 'vstup', 'vstupy', 'vstupů'); }
+function attendWord(n) { return plural(n, 'účastník', 'účastníci', 'účastníků'); }
+
+function holderStatus(h) {
+  const rem = h.total - h.used;
+  if (rem <= 0) return 'depleted';
+  if (daysLeft(h.valid_until) < 0) return 'expired';
+  if (rem <= 2 || daysLeft(h.valid_until) <= 14) return 'low';
+  return 'active';
+}
+function isAvailable(h) {
+  return h.total - h.used > 0 && daysLeft(h.valid_until) >= 0;
+}
+function isRecorded(id) {
+  return (state.data.sessions[state.date] || []).includes(id);
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let _tt;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(_tt);
+  _tt = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// ─── Modal ────────────────────────────────────────────────────────────────────
+function openModal(title, html) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = html;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+function closeModal() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+function onOverlayClick(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function switchView(v) {
+  state.view = v;
+  ['session','holders','info'].forEach(x => {
+    document.getElementById('view-'  + x).classList.toggle('active', x === v);
+    document.getElementById('nav-'   + x).classList.toggle('active', x === v);
+  });
+  const datebar = document.getElementById('date-bar');
+  const btn = document.getElementById('hdr-btn');
+
+  if (v === 'session') {
+    document.getElementById('hdr-title').textContent = 'Lekce';
+    datebar.style.display = 'flex';
+    btn.innerHTML = ICON.undo; btn.title = 'Vrátit lekci';
+    renderSession();
+  } else if (v === 'holders') {
+    document.getElementById('hdr-title').textContent = 'Permanentky';
+    datebar.style.display = 'none';
+    btn.innerHTML = ICON.plus; btn.title = 'Nová permanentka';
+    renderHolders();
+  } else {
+    document.getElementById('hdr-title').textContent = 'Přehled';
+    datebar.style.display = 'none';
+    btn.innerHTML = ICON.export; btn.title = 'Export CSV';
+    renderInfo();
+  }
+}
+function onHdrBtn() {
+  if (state.view === 'session') openUndoModal();
+  else if (state.view === 'holders') openAddModal();
+  else exportCSV();
+}
+
+// ─── SESSION VIEW ─────────────────────────────────────────────────────────────
+function onDateChange() {
+  state.date = document.getElementById('sess-date').value;
+  state.selected.clear();
+  renderSession();
+}
+
+function renderSession() {
+  const { holders } = state.data;
+  const el = document.getElementById('sess-list');
+
+  if (!holders.length) {
+    el.innerHTML = `<div class="empty">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+          d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857
+             M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857
+             m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+      <div class="empty-title">Žádné permanentky</div>
+      <div class="empty-desc">Přidej držitele v záložce<br><strong>Permanentky</strong></div>
+    </div>`;
+    updateChip();
+    return;
+  }
+
+  // Sort: available first, then rest; within group by name
+  const sorted = [...holders].sort((a, b) => {
+    const da = isAvailable(a), db = isAvailable(b);
+    if (da !== db) return db ? 1 : -1;
+    return a.name.localeCompare(b.name, 'cs');
+  });
+
+  let html = '';
+  let inUnavail = false;
+
+  sorted.forEach(h => {
+    const avail    = isAvailable(h);
+    const recorded = isRecorded(h.id);
+    const checked  = state.selected.has(h.id);
+    const rem      = h.total - h.used;
+
+    // Section divider
+    if (!avail && !inUnavail) {
+      inUnavail = true;
+      html += '</div><div class="sh">Vyčerpané / Expirované</div><div class="card">';
+    } else if (avail && !html) {
+      html += '<div class="sh">Aktivní permanentky</div><div class="card">';
+    }
+
+    const badgeCls = rem <= 0 ? 'out' : rem <= 2 ? 'low' : 'ok';
+    const rowCls   = recorded ? 'recorded' : checked ? 'checked' : avail ? '' : 'disabled';
+    const days     = daysLeft(h.valid_until);
+    let metaExtra  = '';
+    if (days >= 0 && days <= 14) metaExtra = ` · <span style="color:var(--amber);font-weight:700">${days} dní!</span>`;
+    if (days < 0) metaExtra = ' · <span style="color:var(--red);font-weight:700">Expirováno</span>';
+
+    html += `<div class="row ${rowCls}" id="r-${esc(h.id)}"
+               onclick="toggleRow('${esc(h.id)}', ${avail}, ${recorded})">
+      <div class="chk"><span class="chk-icon">${ICON.check}</span></div>
+      <div class="hi">
+        <div class="hi-name">${esc(h.name)}${recorded ? '<span class="recorded-chip">✓ uloženo</span>' : ''}</div>
+        <div class="hi-meta">Platí do ${fmtDate(h.valid_until)}${metaExtra}</div>
+      </div>
+      <div class="badge ${badgeCls}">${rem}</div>
+    </div>`;
+  });
+
+  html += '</div>';
+  el.innerHTML = html;
+  updateChip();
+}
+
+function toggleRow(id, avail, recorded) {
+  if (!avail || recorded) return;
+  state.selected.has(id) ? state.selected.delete(id) : state.selected.add(id);
+  const row = document.getElementById('r-' + id);
+  if (row) row.classList.toggle('checked', state.selected.has(id));
+  updateChip();
+}
+
+function updateChip() {
+  const n = state.selected.size;
+  document.getElementById('count-chip').textContent =
+    n === 0 ? '0 vybraných' : `${n} ${plural(n,'vybraný','vybraní','vybraných')}`;
+  document.getElementById('save-btn').disabled = n === 0;
+
+  const active = state.data.holders.filter(isAvailable).length;
+  document.getElementById('hdr-sub').textContent =
+    active ? `${active} aktivních permanentek` : '';
+}
+
+function saveSession() {
+  const { date, selected, data } = state;
+  if (!selected.size) return;
+  if (!data.sessions[date]) data.sessions[date] = [];
+
+  let added = 0;
+  selected.forEach(id => {
+    if (data.sessions[date].includes(id)) return;
+    data.sessions[date].push(id);
+    const h = data.holders.find(h => h.id === id);
+    if (h) { h.used = Math.min(h.total, h.used + 1); added++; }
+  });
+
+  saveData();
+  selected.clear();
+  toast(`✅ Uloženo — ${added} ${entryWord(added)}`);
+  renderSession();
+}
+
+// ─── UNDO MODAL ───────────────────────────────────────────────────────────────
+function openUndoModal() {
+  const sessions = Object.keys(state.data.sessions).sort().reverse().slice(0, 15);
+  if (!sessions.length) { toast('Žádné lekce k vrácení'); return; }
+
+  const rows = sessions.map(d => {
+    const cnt = (state.data.sessions[d] || []).length;
+    return `<div class="row" onclick="undoSession('${d}')">
+      <div class="hi">
+        <div class="hi-name">${fmtDate(d)}</div>
+        <div class="hi-meta">${cnt} ${attendWord(cnt)}</div>
+      </div>
+      <span style="font-size:12px;color:var(--red);background:#FEF2F2;padding:5px 11px;border-radius:8px;font-weight:700">Vrátit</span>
+    </div>`;
+  }).join('');
+
+  openModal('Vrátit lekci', `<div class="card" style="margin:0">${rows}</div>`);
+}
+
+function undoSession(date) {
+  if (!confirm(`Vrátit lekci ${fmtDate(date)}?\nVšem účastníkům bude přičten 1 vstup zpět.`)) return;
+  const ids = state.data.sessions[date] || [];
+  ids.forEach(id => {
+    const h = state.data.holders.find(h => h.id === id);
+    if (h) h.used = Math.max(0, h.used - 1);
+  });
+  delete state.data.sessions[date];
+  saveData(); closeModal();
+  toast('↩ Lekce vrácena');
+  if (state.view === 'session') renderSession();
+  else renderInfo();
+}
+
+// ─── PERMANENTKY VIEW ─────────────────────────────────────────────────────────
+function renderHolders() {
+  const { holders } = state.data;
+  const el = document.getElementById('h-list');
+
+  if (!holders.length) {
+    el.innerHTML = `<div class="empty">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/>
+      </svg>
+      <div class="empty-title">Žádné permanentky</div>
+      <div class="empty-desc">Klikni <strong>+</strong> vpravo nahoře<br>a přidej první permanentku</div>
+    </div>`;
+    return;
+  }
+
+  const ORDER = { active:0, low:1, expired:2, depleted:3 };
+  const sorted = [...holders].sort((a, b) => {
+    const d = (ORDER[holderStatus(a)] ?? 4) - (ORDER[holderStatus(b)] ?? 4);
+    return d || a.name.localeCompare(b.name, 'cs');
+  });
+
+  const COLORS = { active: 'var(--green)', low: 'var(--amber)', depleted: 'var(--red)', expired: 'var(--red)' };
+  const LABELS = { active: 'Aktivní', low: 'Ubývá', depleted: 'Vyčerpaná', expired: 'Expirovaná' };
+
+  el.innerHTML = sorted.map(h => {
+    const s   = holderStatus(h);
+    const rem = h.total - h.used;
+    const pct = Math.max(0, (rem / h.total) * 100);
+    const col = COLORS[s] || 'var(--slate)';
+    const lbl = LABELS[s] || s;
+    const d   = daysLeft(h.valid_until);
+    let meta = `${h.id} · platí do ${fmtDate(h.valid_until)}`;
+    if (d >= 0 && d <= 14) meta += ` (${d} dní)`;
+    else if (d < 0) meta = `${h.id} · expirováno ${Math.abs(d)} dní`;
+
+    return `<div class="h-card" onclick="openHolderDetail('${esc(h.id)}')">
+      <div class="avatar">${esc(initials(h.name))}</div>
+      <div class="h-details">
+        <div class="h-name">${esc(h.name)}</div>
+        <div class="h-meta">${meta}</div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width:${pct}%;background:${col}"></div>
+        </div>
+      </div>
+      <div class="h-stat">
+        <div class="h-num" style="color:${col}">${rem}</div>
+        <div class="h-lbl">zbývá</div>
+        <div class="h-slbl" style="color:${col}">${lbl}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ─── HOLDER DETAIL ────────────────────────────────────────────────────────────
+function openHolderDetail(id) {
+  const h = state.data.holders.find(h => h.id === id);
+  if (!h) return;
+
+  const rem  = h.total - h.used;
+  const d    = daysLeft(h.valid_until);
+  const dCol = d < 0 ? 'var(--red)' : d <= 14 ? 'var(--amber)' : 'var(--navy)';
+  const dLbl = d < 0 ? 'Ex' : `${d}d`;
+
+  const attended = Object.entries(state.data.sessions)
+    .filter(([, ids]) => ids.includes(id))
+    .sort(([a], [b]) => b.localeCompare(a))
+    .slice(0, 30);
+
+  const sessHtml = attended.length
+    ? attended.map(([date]) => `
+        <div class="srow">
+          <span>${fmtDate(date)}</span>
+          <button class="undo-mini" onclick="undoOneEntry('${esc(id)}','${date}')">↩ Vrátit</button>
+        </div>`).join('')
+    : '<div style="color:var(--muted);text-align:center;padding:20px;font-size:14px">Zatím žádné lekce</div>';
+
+  openModal(h.name, `
+    <div style="display:flex;gap:12px;margin-bottom:20px;padding:14px;background:#F9FAFB;border-radius:13px">
+      <div style="flex:1;text-align:center">
+        <div style="font-size:30px;font-weight:800;color:var(--navy)">${rem}</div>
+        <div style="font-size:11px;color:var(--muted)">zbývá</div>
+      </div>
+      <div style="width:1px;background:#E5E7EB"></div>
+      <div style="flex:1;text-align:center">
+        <div style="font-size:30px;font-weight:800;color:var(--navy)">${h.used}</div>
+        <div style="font-size:11px;color:var(--muted)">použito</div>
+      </div>
+      <div style="width:1px;background:#E5E7EB"></div>
+      <div style="flex:1;text-align:center">
+        <div style="font-size:22px;font-weight:800;color:${dCol}">${dLbl}</div>
+        <div style="font-size:11px;color:var(--muted)">platnost</div>
+      </div>
+    </div>
+
+    <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px">
+      Navštívené lekce (${attended.length})
+    </div>
+    ${sessHtml}
+
+    <div style="margin-top:20px;display:flex;flex-direction:column;gap:10px">
+      <button class="btn btn-ghost" style="width:100%" onclick="openEditModal('${esc(id)}')">
+        Upravit permanentku
+      </button>
+      <button class="btn btn-danger" onclick="deleteHolder('${esc(id)}')">
+        ${ICON.trash} Smazat permanentku
+      </button>
+    </div>
+  `);
+}
+
+function undoOneEntry(id, date) {
+  const sess = state.data.sessions[date];
+  if (!sess || !sess.includes(id)) return;
+  state.data.sessions[date] = sess.filter(x => x !== id);
+  if (!state.data.sessions[date].length) delete state.data.sessions[date];
+  const h = state.data.holders.find(h => h.id === id);
+  if (h) h.used = Math.max(0, h.used - 1);
+  saveData();
+  toast('↩ Vstup vrácen');
+  closeModal();
+  renderHolders();
+}
+
+function deleteHolder(id) {
+  const h = state.data.holders.find(h => h.id === id);
+  if (!confirm(`Opravdu smazat permanentku ${h?.name}?\nTuto akci nelze vrátit.`)) return;
+  state.data.holders = state.data.holders.filter(h => h.id !== id);
+  Object.keys(state.data.sessions).forEach(d => {
+    state.data.sessions[d] = state.data.sessions[d].filter(x => x !== id);
+    if (!state.data.sessions[d].length) delete state.data.sessions[d];
+  });
+  saveData(); closeModal();
+  renderHolders();
+  toast('Permanentka smazána');
+}
+
+// ─── ADD / EDIT MODAL ─────────────────────────────────────────────────────────
+function openAddModal(prefill) {
+  const today  = todayStr();
+  const vd = new Date(); vd.setDate(vd.getDate() + 90);
+  const validDef = vd.toISOString().slice(0, 10);
+  const p = prefill || {};
+
+  openModal(prefill ? 'Upravit permanentku' : 'Nová permanentka', `
+    <div class="fg">
+      <label class="fl">Jméno</label>
+      <input class="fi" id="f-name" type="text" placeholder="Jana Nováková"
+             autocomplete="name" value="${esc(p.name || '')}">
+    </div>
+    <div class="fg">
+      <label class="fl">Celkem vstupů</label>
+      <input class="fi" id="f-total" type="number" min="1" max="200" value="${p.total || 10}">
+    </div>
+    ${prefill ? `<div class="fg">
+      <label class="fl">Použito vstupů</label>
+      <input class="fi" id="f-used" type="number" min="0" value="${p.used || 0}">
+    </div>` : ''}
+    <div class="fg">
+      <label class="fl">Platná do</label>
+      <input class="fi" id="f-valid" type="date" value="${p.valid_until || validDef}">
+    </div>
+    <div class="fg">
+      <label class="fl">Datum vydání</label>
+      <input class="fi" id="f-issued" type="date" value="${p.issue_date || today}">
+    </div>
+    <button class="btn btn-primary" style="margin-top:8px"
+            onclick="${prefill ? `saveEdit('${esc(p.id)}')` : 'addHolder()'}">
+      ${prefill ? 'Uložit změny' : 'Vydat permanentku'}
+    </button>
+  `);
+  setTimeout(() => document.getElementById('f-name')?.focus(), 120);
+}
+
+function openEditModal(id) {
+  const h = state.data.holders.find(h => h.id === id);
+  if (h) openAddModal(h);
+}
+
+function addHolder() {
+  const name  = document.getElementById('f-name')?.value?.trim();
+  const total = parseInt(document.getElementById('f-total')?.value) || 10;
+  const valid = document.getElementById('f-valid')?.value;
+  const issued= document.getElementById('f-issued')?.value;
+
+  if (!name) { toast('❌ Zadej jméno'); document.getElementById('f-name')?.focus(); return; }
+
+  state.data.holders.push({
+    id: nextId(), name, issue_date: issued || todayStr(),
+    valid_until: valid, total, used: 0
+  });
+  saveData(); closeModal();
+  renderHolders();
+  toast(`✅ ${name} — ${total} vstupů`);
+}
+
+function saveEdit(id) {
+  const h = state.data.holders.find(h => h.id === id);
+  if (!h) return;
+  const name  = document.getElementById('f-name')?.value?.trim();
+  const total = parseInt(document.getElementById('f-total')?.value) || 10;
+  const used  = parseInt(document.getElementById('f-used')?.value)  || 0;
+  const valid = document.getElementById('f-valid')?.value;
+  const issued= document.getElementById('f-issued')?.value;
+
+  if (!name) { toast('❌ Zadej jméno'); return; }
+  h.name = name; h.total = total; h.used = Math.min(used, total);
+  h.valid_until = valid; h.issue_date = issued;
+  saveData(); closeModal();
+  renderHolders();
+  toast(`✅ Uloženo`);
+}
+
+// ─── PŘEHLED VIEW ─────────────────────────────────────────────────────────────
+function renderInfo() {
+  const { holders, sessions } = state.data;
+  const active   = holders.filter(h => holderStatus(h) === 'active').length;
+  const low      = holders.filter(h => holderStatus(h) === 'low').length;
+  const depleted = holders.filter(h => ['depleted','expired'].includes(holderStatus(h))).length;
+  const sessKeys = Object.keys(sessions).sort().reverse();
+  const expiring = holders.filter(h => { const d = daysLeft(h.valid_until); return d >= 0 && d <= 14 && h.total - h.used > 0; });
+
+  let html = `<div class="spacer"></div>
+  <div class="stat-grid">
+    <div class="stat-card"><div class="stat-val" style="color:var(--green)">${active}</div><div class="stat-lbl">Aktivních</div></div>
+    <div class="stat-card"><div class="stat-val" style="color:var(--amber)">${low}</div><div class="stat-lbl">Ubývá / Vyprší brzy</div></div>
+    <div class="stat-card"><div class="stat-val" style="color:var(--red)">${depleted}</div><div class="stat-lbl">Vyčerpaných</div></div>
+    <div class="stat-card"><div class="stat-val">${sessKeys.length}</div><div class="stat-lbl">Zaznamenaných lekcí</div></div>
+  </div>`;
+
+  if (expiring.length) {
+    html += `<div class="sh">⚠ Brzy vyprší</div><div class="card">`;
+    expiring.forEach(h => {
+      const d = daysLeft(h.valid_until);
+      html += `<div class="row" style="pointer-events:none">
+        <div class="hi">
+          <div class="hi-name">${esc(h.name)}</div>
+          <div class="hi-meta">Platí ještě <strong style="color:var(--amber)">${d} dní</strong> · ${h.total - h.used} vstupů</div>
+        </div>
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  if (sessKeys.length) {
+    html += `<div class="sh">Poslední lekce</div><div class="card">`;
+    sessKeys.slice(0, 8).forEach(d => {
+      const cnt = (sessions[d] || []).length;
+      html += `<div class="row" onclick="openSessionDetail('${d}')">
+        <div class="hi">
+          <div class="hi-name">${fmtDate(d)}</div>
+          <div class="hi-meta">${cnt} ${attendWord(cnt)}</div>
+        </div>
+        ${ICON.chev}
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  let storageRow;
+  if (Storage.isServer) {
+    storageRow = `<div class="row" style="background:#EFF9F9;pointer-events:none">
+      <div style="font-size:22px;margin-right:12px">🌐</div>
+      <div class="hi">
+        <div class="hi-name" style="color:var(--teal)">Lokální server · ${esc(location.hostname)}</div>
+        <div class="hi-meta">Mac i iPhone vidí stejná data přes WiFi</div>
+      </div>
+    </div>`;
+  } else if (Storage.isJsonBin) {
+    storageRow = `<div class="row" style="background:#EFF9F9" onclick="openJsonBinModal()">
+      <div style="font-size:22px;margin-right:12px">☁️</div>
+      <div class="hi">
+        <div class="hi-name" style="color:var(--teal)">JSONBin · sdílené úložiště</div>
+        <div class="hi-meta">Mac i iPhone sdílejí stejná data přes internet</div>
+      </div>
+      ${ICON.chev}
+    </div>`;
+  } else {
+    storageRow = `<div class="row" onclick="openJsonBinModal()">
+      <div style="font-size:22px;margin-right:12px">💾</div>
+      <div class="hi">
+        <div class="hi-name">Lokální úložiště</div>
+        <div class="hi-meta">Klikni pro nastavení sdílení Mac ↔ iPhone</div>
+      </div>
+      ${ICON.chev}
+    </div>`;
+  }
+
+  html += `<div class="sh">Úložiště</div><div class="card">${storageRow}</div>`;
+
+  html += `<div class="sh">Data</div><div class="card">
+    <div class="row" onclick="exportCSV()">
+      <div class="hi"><div class="hi-name">Exportovat CSV</div><div class="hi-meta">Stáhnout zálohu dat</div></div>
+      ${ICON.chev}
+    </div>
+    <div class="row" onclick="openImportModal()">
+      <div class="hi"><div class="hi-name">Importovat CSV</div><div class="hi-meta">Načíst ze souboru (passes.csv)</div></div>
+      ${ICON.chev}
+    </div>
+    <div class="row" onclick="clearAll()" style="color:var(--red)">
+      <div class="hi">
+        <div class="hi-name" style="color:var(--red)">Smazat vše</div>
+        <div class="hi-meta">Vymazat všechna data</div>
+      </div>
+      ${ICON.chev}
+    </div>
+  </div><div class="spacer-lg"></div>`;
+
+  document.getElementById('info-body').innerHTML = html;
+}
+
+function openSessionDetail(date) {
+  const ids = state.data.sessions[date] || [];
+  const rows = ids.map(id => {
+    const h = state.data.holders.find(h => h.id === id);
+    return `<div class="srow">
+      <span>${esc(h ? h.name : id)}</span>
+      <button class="undo-mini" onclick="undoOneByDate('${esc(id)}','${date}')">↩</button>
+    </div>`;
+  }).join('') || '<div style="color:var(--muted);text-align:center;padding:20px;font-size:14px">Prázdná lekce</div>';
+
+  openModal(`Lekce ${fmtDate(date)}`, `
+    <div style="font-size:13px;color:var(--muted);margin-bottom:12px">${ids.length} ${attendWord(ids.length)}</div>
+    ${rows}
+    <div style="margin-top:20px">
+      <button class="btn btn-danger" onclick="undoSession('${date}')">↩ Vrátit celou lekci</button>
+    </div>
+  `);
+}
+
+function undoOneByDate(id, date) {
+  undoOneEntry(id, date);
+  // reopen detail if still has attendees
+  const remaining = (state.data.sessions[date] || []).length;
+  if (remaining > 0) openSessionDetail(date);
+  else renderInfo();
+}
+
+// ─── EXPORT CSV ───────────────────────────────────────────────────────────────
+function exportCSV() {
+  const { holders, sessions } = state.data;
+  const dates = Object.keys(sessions).sort();
+  const header = ['pass_id','name','issue_date','valid_until','total_entries','used_entries', ...dates];
+  const rows = holders.map(h => {
+    const base = [h.id, h.name, h.issue_date, h.valid_until, h.total, h.used];
+    const cols = dates.map(d => (sessions[d] || []).includes(h.id) ? 'x' : '');
+    return [...base, ...cols].map(v => `"${String(v).replace(/"/g,'""')}"`).join(',');
+  });
+  const csv  = [header.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = `yoga_passes_${todayStr()}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  toast('📥 CSV exportováno');
+}
+
+// ─── IMPORT CSV ───────────────────────────────────────────────────────────────
+function openImportModal() {
+  openModal('Importovat CSV', `
+    <p style="font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:16px">
+      Nahraje data z <strong>passes.csv</strong> nebo z exportovaného souboru.<br>
+      <strong style="color:var(--red)">Stávající data budou nahrazena!</strong>
+    </p>
+    <label class="btn btn-ghost" style="display:flex;cursor:pointer;margin-bottom:14px">
+      ${ICON.import} Vybrat CSV soubor
+      <input type="file" accept=".csv,text/csv" style="display:none" onchange="readCSVFile(event)">
+    </label>
+    <div class="fg">
+      <label class="fl">Nebo vlož obsah CSV</label>
+      <textarea id="csv-ta" style="width:100%;height:110px;padding:10px;border:1.5px solid var(--border);border-radius:11px;font-family:monospace;font-size:12px;resize:none;outline:none;color:var(--text)" placeholder="pass_id,name,..."></textarea>
+    </div>
+    <button class="btn btn-primary" onclick="doImport()">Importovat</button>
+  `);
+}
+
+function readCSVFile(e) {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => { document.getElementById('csv-ta').value = ev.target.result; };
+  r.readAsText(f, 'UTF-8');
+}
+
+function doImport() {
+  const text = document.getElementById('csv-ta')?.value?.trim();
+  if (!text) { toast('❌ Žádná data'); return; }
+  try {
+    const lines   = text.split('\n').filter(l => l.trim());
+    const headers = parseCSV(lines[0]);
+    const dateCols = headers.filter(h => /^\d{4}-\d{2}-\d{2}$/.test(h));
+    const holders = []; const sessions = {};
+    dateCols.forEach(d => { sessions[d] = []; });
+
+    for (let i = 1; i < lines.length; i++) {
+      const v = parseCSV(lines[i]); if (v.length < 6) continue;
+      const h = {
+        id: v[0], name: v[1], issue_date: v[2], valid_until: v[3],
+        total: parseInt(v[4]) || 10, used: parseInt(v[5]) || 0
+      };
+      holders.push(h);
+      dateCols.forEach((d, idx) => {
+        if ((v[6 + idx] || '').trim().toLowerCase() === 'x') {
+          if (!sessions[d]) sessions[d] = [];
+          sessions[d].push(h.id);
+        }
+      });
+    }
+    Object.keys(sessions).forEach(d => { if (!sessions[d].length) delete sessions[d]; });
+
+    state.data = { holders, sessions };
+    saveData(); closeModal();
+    switchView(state.view);
+    toast(`✅ Importováno ${holders.length} permanentek`);
+  } catch(e) {
+    toast('❌ Chyba při parsování CSV');
+    console.error(e);
+  }
+}
+
+function parseCSV(line) {
+  const out = []; let cur = ''; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (q && line[i+1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (c === ',' && !q) { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+function clearAll() {
+  if (!confirm('Opravdu smazat VŠECHNA data?\nTuto akci nelze vrátit!')) return;
+  state.data = { holders: [], sessions: {} };
+  state.selected.clear();
+  saveData();
+  switchView(state.view);
+  toast('Data smazána');
+}
+
+// ─── JSONBIN MODAL ────────────────────────────────────────────────────────────
+function openJsonBinModal() {
+  const connected = Storage.isJsonBin;
+  openModal('Sdílené úložiště (JSONBin)', `
+    <p style="font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:16px">
+      Data budou uložena v cloudu. Mac i iPhone vidí vždy stejná data.<br>
+      Stačí zadat jednou na každém zařízení.
+    </p>
+    <div class="fg">
+      <label class="fl">Master Key (začíná $2a…)</label>
+      <input class="fi" id="jb-key" type="text" placeholder="$2a$10$…"
+             value="${esc(Storage.jbKey)}" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="fg">
+      <label class="fl">Bin ID (24 znaků)</label>
+      <input class="fi" id="jb-id" type="text" placeholder="6849f2a3…"
+             value="${esc(Storage.jbId)}" autocomplete="off" spellcheck="false">
+    </div>
+    <button class="btn btn-primary" onclick="saveJsonBin()" style="margin-bottom:10px">
+      ☁️ Připojit JSONBin
+    </button>
+    ${connected ? `<button class="btn btn-danger" onclick="disconnectJsonBin()">Odpojit — používat lokální úložiště</button>` : ''}
+  `);
+  setTimeout(() => { if (!Storage.jbKey) document.getElementById('jb-key')?.focus(); }, 100);
+}
+
+async function saveJsonBin() {
+  const key = document.getElementById('jb-key')?.value?.trim();
+  const id  = document.getElementById('jb-id')?.value?.trim();
+  if (!key || !id) { toast('❌ Vyplň oba údaje'); return; }
+
+  // Test spojení
+  try {
+    const r = await fetch(`https://api.jsonbin.io/v3/b/${id}/latest`, {
+      headers: { 'X-Master-Key': key }
+    });
+    if (!r.ok) { toast('❌ Špatný klíč nebo ID'); return; }
+    const j = await r.json();
+    const fileData = j.record || {};
+
+    Storage.configureJsonBin(key, id);
+
+    // Pokud je bin prázdný, nahraj lokální data
+    if (!fileData.holders?.length && state.data.holders.length) {
+      if (confirm(`Bin je prázdný. Nahrát ${state.data.holders.length} permanentek z tohoto zařízení?`)) {
+        await Storage.save(state.data);
+      }
+    } else if (fileData.holders?.length) {
+      state.data = fileData;
+    }
+
+    closeModal();
+    toast('☁️ JSONBin připojen');
+    switchView(state.view);
+  } catch(e) {
+    toast('❌ Chyba připojení');
+    console.error(e);
+  }
+}
+
+function disconnectJsonBin() {
+  if (!confirm('Odpojit JSONBin?\nData zůstanou v JSONBin, ale toto zařízení bude používat lokální úložiště.')) return;
+  localStorage.setItem('yoga_v3', JSON.stringify(state.data)); // záloha lokálně
+  Storage.clearJsonBin();
+  closeModal();
+  toast('Odpojeno — data lokálně');
+  renderInfo();
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+async function init() {
+  document.getElementById('sess-date').value = state.date;
+  await Storage.init();           // restore file handle from IndexedDB if available
+  state.data = await Storage.load();
+  switchView('session');
+}
+
+init();
+</script>
+</body>
+</html>
