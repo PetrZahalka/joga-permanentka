@@ -359,6 +359,23 @@
 
     /* Chevron */
     .chevron { color: #D1D5DB; flex-shrink: 0; }
+
+    /* ── Sync status bar ── */
+    .sync-bar {
+      font-size: 11px; font-weight: 600;
+      text-align: center;
+      padding: 0 16px;
+      max-height: 0; overflow: hidden;
+      transition: max-height .3s, padding .3s, opacity .3s;
+      opacity: 0;
+    }
+    .sync-bar.visible {
+      max-height: 26px; padding: 5px 16px; opacity: 1;
+    }
+    .sync-bar.ok   { background: rgba(20,151,163,.25); color: #A7F3EE; }
+    .sync-bar.warn { background: rgba(245,158,11,.25);  color: #FCD34D; }
+    .sync-bar.err  { background: rgba(239,68,68,.2);   color: #FCA5A5; }
+    .sync-bar.local { background: rgba(255,255,255,.08); color: rgba(255,255,255,.5); }
   </style>
 </head>
 <body>
@@ -375,6 +392,7 @@
         <!-- icon set by switchView() -->
       </button>
     </div>
+    <div class="sync-bar" id="sync-bar"></div>
     <div class="date-bar" id="date-bar">
       <input type="date" id="sess-date" onchange="onDateChange()">
       <div class="count-chip" id="count-chip">0 vybraných</div>
@@ -475,87 +493,70 @@ const ICON = {
   file:   `<svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`,
 };
 
-// ─── Storage (server → JSONBin → localStorage) ───────────────────────────────
+// ─── Storage (JSONBin primár → localStorage fallback) ────────────────────────
 const Storage = {
-  mode: 'local',  // 'server' | 'jsonbin' | 'local'
+  mode: 'local',  // 'jsonbin' | 'local'
 
-  get isServer()  { return this.mode === 'server'; },
   get isJsonBin() { return this.mode === 'jsonbin'; },
   get jbKey()     { return localStorage.getItem('yoga_jb_key') || ''; },
   get jbId()      { return localStorage.getItem('yoga_jb_id')  || ''; },
 
+  isConfigured() { return !!(this.jbKey && this.jbId); },
+
   async init() {
-    if (location.protocol !== 'file:') {
-      // Zkus lokální server (server.py)
-      try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 1500);
-        const r = await fetch('/data', { signal: ctrl.signal, method: 'HEAD' });
-        clearTimeout(t);
-        if (r.ok) { this.mode = 'server'; return; }
-      } catch(_) {}
-    }
-    // JSONBin (funguje odkudkoli — GitHub Pages, file://, server)
-    if (this.jbKey && this.jbId) {
-      this.mode = 'jsonbin';
-    }
+    if (this.isConfigured()) this.mode = 'jsonbin';
   },
 
   async load() {
-    if (this.mode === 'server') {
-      try {
-        const r = await fetch('/data');
-        if (r.ok) {
-          const t = await r.text();
-          if (t && t !== '{}') return JSON.parse(t);
-        }
-      } catch(e) { console.warn('Server load failed', e); }
-      return { holders: [], sessions: {} };
-    }
     if (this.mode === 'jsonbin') {
       try {
         const r = await fetch(`https://api.jsonbin.io/v3/b/${this.jbId}/latest`, {
-          headers: { 'X-Master-Key': this.jbKey }
+          headers: { 'X-Access-Key': this.jbKey }
         });
-        if (r.ok) { const j = await r.json(); return j.record || { holders: [], sessions: {} }; }
-      } catch(e) { console.warn('JSONBin load failed', e); }
-      return { holders: [], sessions: {} };
-    }
-    try {
+        if (r.ok) {
+          const j = await r.json();
+          const data = j.record || { holders: [], sessions: {} };
+          localStorage.setItem('yoga_v3', JSON.stringify(data));
+          syncState = 'ok';
+          return data;
+        }
+      } catch(e) { console.warn('JSONBin load failed, fallback localStorage', e); }
+      // Fallback
+      syncState = 'offline';
       const raw = localStorage.getItem('yoga_v3');
-      if (raw) return JSON.parse(raw);
-    } catch(_) {}
+      return raw ? JSON.parse(raw) : { holders: [], sessions: {} };
+    }
+    const raw = localStorage.getItem('yoga_v3');
+    try { if (raw) return JSON.parse(raw); } catch(_) {}
     return { holders: [], sessions: {} };
   },
 
+  // Vrací: 'ok' | 'offline' | 'error'
   async save(data) {
-    if (this.mode === 'server') {
-      await fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-      return;
-    }
+    localStorage.setItem('yoga_v3', JSON.stringify(data));
     if (this.mode === 'jsonbin') {
       try {
-        await fetch(`https://api.jsonbin.io/v3/b/${this.jbId}`, {
+        const r = await fetch(`https://api.jsonbin.io/v3/b/${this.jbId}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-Master-Key': this.jbKey },
+          headers: { 'Content-Type': 'application/json', 'X-Access-Key': this.jbKey },
           body: JSON.stringify(data),
         });
+        return r.ok ? 'ok' : 'error';
       } catch(e) {
-        console.warn('JSONBin save failed, using localStorage backup', e);
-        localStorage.setItem('yoga_v3', JSON.stringify(data));
+        console.warn('JSONBin save failed', e);
+        return 'offline';
       }
-      return;
     }
-    localStorage.setItem('yoga_v3', JSON.stringify(data));
+    return 'ok';
   },
 
-  configureJsonBin(key, id) {
+  setCredentials(key, id) {
     localStorage.setItem('yoga_jb_key', key.trim());
     localStorage.setItem('yoga_jb_id',  id.trim());
     this.mode = 'jsonbin';
   },
 
-  clearJsonBin() {
+  clearCredentials() {
     localStorage.removeItem('yoga_jb_key');
     localStorage.removeItem('yoga_jb_id');
     this.mode = 'local';
@@ -570,12 +571,34 @@ const state = {
   data: { holders: [], sessions: {} },  // populated async in init()
 };
 
-// ─── Persistence (fire-and-forget wrappers) ───────────────────────────────────
-function saveData() {
-  Storage.save(state.data).catch(e => {
-    console.error('Save failed:', e);
-    toast('❌ Chyba při ukládání');
-  });
+// ─── Sync status ──────────────────────────────────────────────────────────────
+let syncState = 'local'; // 'ok' | 'offline' | 'error' | 'local'
+
+function updateSyncBar() {
+  const bar = document.getElementById('sync-bar');
+  if (!bar) return;
+  const cfg = {
+    ok:      { cls: 'ok',    txt: '✅ JSONBin připojen' },
+    offline: { cls: 'warn',  txt: '⚠️ Offline — data uložena lokálně' },
+    error:   { cls: 'err',   txt: '❌ Chyba synchronizace' },
+    local:   { cls: 'local', txt: '💾 Lokální úložiště' },
+  }[syncState] || { cls: 'local', txt: '' };
+  bar.className = `sync-bar visible ${cfg.cls}`;
+  bar.textContent = cfg.txt;
+}
+
+// ─── Persistence ─────────────────────────────────────────────────────────────
+async function saveData() {
+  const result = await Storage.save(state.data);
+  if (result === 'offline') {
+    syncState = 'offline'; updateSyncBar();
+    toast('⚠️ Data uložena lokálně — sync se nezdařil');
+  } else if (result === 'error') {
+    syncState = 'error'; updateSyncBar();
+    toast('❌ Chyba ukládání do cloudu');
+  } else if (Storage.isJsonBin) {
+    syncState = 'ok'; updateSyncBar();
+  }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -1082,35 +1105,44 @@ function renderInfo() {
   }
 
   let storageRow;
-  if (Storage.isServer) {
-    storageRow = `<div class="row" style="background:#EFF9F9;pointer-events:none">
-      <div style="font-size:22px;margin-right:12px">🌐</div>
-      <div class="hi">
-        <div class="hi-name" style="color:var(--teal)">Lokální server · ${esc(location.hostname)}</div>
-        <div class="hi-meta">Mac i iPhone vidí stejná data přes WiFi</div>
-      </div>
-    </div>`;
-  } else if (Storage.isJsonBin) {
+  if (Storage.isJsonBin) {
+    const shortId = Storage.jbId ? Storage.jbId.slice(0, 8) + '…' : '—';
     storageRow = `<div class="row" style="background:#EFF9F9" onclick="openJsonBinModal()">
       <div style="font-size:22px;margin-right:12px">☁️</div>
       <div class="hi">
         <div class="hi-name" style="color:var(--teal)">JSONBin · sdílené úložiště</div>
-        <div class="hi-meta">Mac i iPhone sdílejí stejná data přes internet</div>
+        <div class="hi-meta">Bin: ${esc(shortId)} · Mac i iPhone sdílejí stejná data</div>
       </div>
       ${ICON.chev}
     </div>`;
   } else {
-    storageRow = `<div class="row" onclick="openJsonBinModal()">
+    storageRow = `<div class="row" onclick="openSetupModal()">
       <div style="font-size:22px;margin-right:12px">💾</div>
       <div class="hi">
         <div class="hi-name">Lokální úložiště</div>
-        <div class="hi-meta">Klikni pro nastavení sdílení Mac ↔ iPhone</div>
+        <div class="hi-meta">Klikni pro nastavení JSONBin (Mac ↔ iPhone sync)</div>
       </div>
       ${ICON.chev}
     </div>`;
   }
 
-  html += `<div class="sh">Úložiště</div><div class="card">${storageRow}</div>`;
+  const syncBtns = Storage.isJsonBin ? `
+    <div class="row" onclick="refreshFromCloud()">
+      <div style="font-size:18px;margin-right:12px">🔄</div>
+      <div class="hi">
+        <div class="hi-name">Obnovit z cloudu</div>
+        <div class="hi-meta">Načíst aktuální data z JSONBin</div>
+      </div>
+    </div>
+    <div class="row" onclick="uploadToCloud()">
+      <div style="font-size:18px;margin-right:12px">⬆️</div>
+      <div class="hi">
+        <div class="hi-name">Nahrát do cloudu</div>
+        <div class="hi-meta">Přepsat JSONBin lokálními daty</div>
+      </div>
+    </div>` : '';
+
+  html += `<div class="sh">Úložiště</div><div class="card">${storageRow}${syncBtns}</div>`;
 
   html += `<div class="sh">Data</div><div class="card">
     <div class="row" onclick="exportCSV()">
@@ -1262,16 +1294,55 @@ function clearAll() {
   toast('Data smazána');
 }
 
-// ─── JSONBIN MODAL ────────────────────────────────────────────────────────────
-function openJsonBinModal() {
-  const connected = Storage.isJsonBin;
-  openModal('Sdílené úložiště (JSONBin)', `
-    <p style="font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:16px">
-      Data budou uložena v cloudu. Mac i iPhone vidí vždy stejná data.<br>
-      Stačí zadat jednou na každém zařízení.
+// ─── FIRST-RUN SETUP MODAL ────────────────────────────────────────────────────
+function openSetupModal() {
+  openModal('Nastav cloudové úložiště', `
+    <p style="font-size:14px;color:var(--muted);line-height:1.65;margin-bottom:20px">
+      Pro sdílení dat mezi Macem a iPhonem potřebuješ bezplatný účet na <strong>jsonbin.io</strong>.<br><br>
+      1. Jdi na <strong>jsonbin.io</strong> → zaregistruj se<br>
+      2. Klikni <strong>+ New Bin</strong> → vlož <code>{}</code> → Create<br>
+      3. Zkopíruj <strong>Bin ID</strong> z URL<br>
+      4. V sekci <strong>API Keys</strong> zkopíruj Access Key
     </p>
     <div class="fg">
-      <label class="fl">Master Key (začíná $2a…)</label>
+      <label class="fl">Access Key</label>
+      <input class="fi" id="setup-key" type="text" placeholder="$2a$10$…"
+             autocomplete="off" spellcheck="false">
+    </div>
+    <div class="fg">
+      <label class="fl">Bin ID (24 znaků)</label>
+      <input class="fi" id="setup-id" type="text" placeholder="6849f2a3c0e7653a0567b12f"
+             autocomplete="off" spellcheck="false">
+    </div>
+    <button class="btn btn-primary" onclick="connectFromSetup()" style="margin-bottom:10px">
+      ☁️ Připojit a synchronizovat
+    </button>
+    <button class="btn btn-ghost" style="width:100%" onclick="closeModal()">
+      Pokračovat bez synchronizace
+    </button>
+  `);
+  setTimeout(() => document.getElementById('setup-key')?.focus(), 150);
+}
+
+async function connectFromSetup() {
+  const key = document.getElementById('setup-key')?.value?.trim();
+  const id  = document.getElementById('setup-id')?.value?.trim();
+  if (!key || !id) { toast('❌ Vyplň oba údaje'); return; }
+  await _connectJsonBin(key, id, 'setup-key', 'setup-id');
+}
+
+// ─── JSONBIN NASTAVENÍ (ze záložky Přehled) ───────────────────────────────────
+function openJsonBinModal() {
+  const connected = Storage.isJsonBin;
+  const shortId   = connected ? Storage.jbId.slice(0, 8) + '…' : '';
+  openModal('Nastavení JSONBin', `
+    <div style="margin-bottom:16px;padding:12px 14px;background:#F9FAFB;border-radius:11px;font-size:13px;line-height:1.6">
+      <strong>Stav:</strong> ${connected
+        ? `<span style="color:var(--teal)">☁️ Připojen · Bin ${esc(shortId)}</span>`
+        : `<span style="color:var(--muted)">💾 Lokální úložiště</span>`}
+    </div>
+    <div class="fg">
+      <label class="fl">Access Key</label>
       <input class="fi" id="jb-key" type="text" placeholder="$2a$10$…"
              value="${esc(Storage.jbKey)}" autocomplete="off" spellcheck="false">
     </div>
@@ -1281,9 +1352,9 @@ function openJsonBinModal() {
              value="${esc(Storage.jbId)}" autocomplete="off" spellcheck="false">
     </div>
     <button class="btn btn-primary" onclick="saveJsonBin()" style="margin-bottom:10px">
-      ☁️ Připojit JSONBin
+      ☁️ Připojit / Aktualizovat
     </button>
-    ${connected ? `<button class="btn btn-danger" onclick="disconnectJsonBin()">Odpojit — používat lokální úložiště</button>` : ''}
+    ${connected ? `<button class="btn btn-danger" onclick="disconnectJsonBin()">Odpojit — přejít na lokální úložiště</button>` : ''}
   `);
   setTimeout(() => { if (!Storage.jbKey) document.getElementById('jb-key')?.focus(); }, 100);
 }
@@ -1292,27 +1363,31 @@ async function saveJsonBin() {
   const key = document.getElementById('jb-key')?.value?.trim();
   const id  = document.getElementById('jb-id')?.value?.trim();
   if (!key || !id) { toast('❌ Vyplň oba údaje'); return; }
+  await _connectJsonBin(key, id, 'jb-key', 'jb-id');
+}
 
-  // Test spojení
+// Sdílená logika připojení JSONBin
+async function _connectJsonBin(key, id) {
   try {
     const r = await fetch(`https://api.jsonbin.io/v3/b/${id}/latest`, {
-      headers: { 'X-Master-Key': key }
+      headers: { 'X-Access-Key': key }
     });
-    if (!r.ok) { toast('❌ Špatný klíč nebo ID'); return; }
+    if (!r.ok) { toast('❌ Špatný klíč nebo Bin ID'); return; }
     const j = await r.json();
-    const fileData = j.record || {};
+    const cloudData = j.record || {};
 
-    Storage.configureJsonBin(key, id);
+    Storage.setCredentials(key, id);
 
-    // Pokud je bin prázdný, nahraj lokální data
-    if (!fileData.holders?.length && state.data.holders.length) {
+    if (!cloudData.holders?.length && state.data.holders.length) {
       if (confirm(`Bin je prázdný. Nahrát ${state.data.holders.length} permanentek z tohoto zařízení?`)) {
         await Storage.save(state.data);
       }
-    } else if (fileData.holders?.length) {
-      state.data = fileData;
+    } else if (cloudData.holders?.length) {
+      state.data = cloudData;
+      localStorage.setItem('yoga_v3', JSON.stringify(state.data));
     }
 
+    syncState = 'ok'; updateSyncBar();
     closeModal();
     toast('☁️ JSONBin připojen');
     switchView(state.view);
@@ -1324,19 +1399,62 @@ async function saveJsonBin() {
 
 function disconnectJsonBin() {
   if (!confirm('Odpojit JSONBin?\nData zůstanou v JSONBin, ale toto zařízení bude používat lokální úložiště.')) return;
-  localStorage.setItem('yoga_v3', JSON.stringify(state.data)); // záloha lokálně
-  Storage.clearJsonBin();
+  Storage.clearCredentials();
+  syncState = 'local'; updateSyncBar();
   closeModal();
-  toast('Odpojeno — data lokálně');
+  toast('💾 Odpojeno — data lokálně');
   renderInfo();
+}
+
+// ─── SYNC AKCE ────────────────────────────────────────────────────────────────
+async function refreshFromCloud() {
+  if (!Storage.isJsonBin) { toast('⚠️ JSONBin není připojen'); return; }
+  toast('🔄 Načítám z cloudu…');
+  try {
+    const r = await fetch(`https://api.jsonbin.io/v3/b/${Storage.jbId}/latest`, {
+      headers: { 'X-Access-Key': Storage.jbKey }
+    });
+    if (r.ok) {
+      const j = await r.json();
+      state.data = j.record || { holders: [], sessions: {} };
+      localStorage.setItem('yoga_v3', JSON.stringify(state.data));
+      syncState = 'ok'; updateSyncBar();
+      switchView(state.view);
+      toast('✅ Data obnovena z cloudu');
+    } else {
+      toast('❌ Chyba načítání z cloudu');
+    }
+  } catch(e) {
+    syncState = 'offline'; updateSyncBar();
+    toast('⚠️ Offline — načítání se nezdařilo');
+  }
+}
+
+async function uploadToCloud() {
+  if (!Storage.isJsonBin) { toast('⚠️ JSONBin není připojen'); return; }
+  if (!confirm('Nahrát lokální data do cloudu?\nPřepíše aktuální data v JSONBin!')) return;
+  toast('⬆️ Nahrávám do cloudu…');
+  const result = await Storage.save(state.data);
+  if (result === 'ok') {
+    syncState = 'ok'; updateSyncBar();
+    toast('✅ Data nahrána do cloudu');
+  } else {
+    syncState = 'offline'; updateSyncBar();
+    toast('❌ Nahrávání se nezdařilo');
+  }
 }
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
 async function init() {
   document.getElementById('sess-date').value = state.date;
-  await Storage.init();           // restore file handle from IndexedDB if available
+  await Storage.init();
   state.data = await Storage.load();
+  updateSyncBar();
   switchView('session');
+  // První spuštění bez JSONBin → nabídnout nastavení
+  if (!Storage.isConfigured()) {
+    setTimeout(openSetupModal, 500);
+  }
 }
 
 init();
