@@ -1,0 +1,7 @@
+yoga_data.json
+*.bak_*
+passes.csv
+passes.csv.bak_*
+__pycache__/
+.DS_Store
+.claude/
